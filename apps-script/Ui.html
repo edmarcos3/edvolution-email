@@ -355,10 +355,9 @@ function subir(i) {
 }
 function avisosHtml(h) {
   const av = [];
-  if (/src=["']data:/i.test(h)) av.push('lleva imágenes incrustadas (Gmail no las muestra: súbelas a la web y usa su URL)');
   if (/<img[^>]+src=["'](?!https?:|data:|\{\{)/i.test(h)) av.push('tiene imágenes con ruta local (no se verán: necesitan una URL https://…)');
   if (/<script/i.test(h)) av.push('tiene scripts (los clientes de correo los ignoran)');
-  if (new Blob([h]).size > 100 * 1024) av.push('pesa más de 100 KB (Gmail lo cortará con "Ver mensaje completo")');
+  if (new Blob([h.replace(/data:image\/[^"']+/gi, '')]).size > 100 * 1024) av.push('pesa más de 100 KB (Gmail lo cortará con "Ver mensaje completo")');
   return av;
 }
 document.addEventListener('change', async (ev) => {

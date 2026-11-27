@@ -4,8 +4,27 @@
 function b64(s) { return Utilities.base64Encode(s, Utilities.Charset.UTF_8); }
 function cabeceraUtf8(s) { return /^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + b64(s) + '?='; }
 
+/**
+ * Saca las imágenes incrustadas (src="data:image/…;base64,…") del HTML y las convierte en imágenes en línea (cid:),
+ * que Gmail, Outlook y Apple Mail sí muestran. Devuelve { html, imagenes: [{ cid, tipo, datos, nombre }] }.
+ */
+function imagenesEnLinea(html) {
+  var imagenes = [], vistas = {};
+  html = String(html).replace(/(src\s*=\s*)(["'])data:(image\/[\w.+-]+);base64,([A-Za-z0-9+\/=\s]+)\2/gi, function (_, attr, q, tipo, datos) {
+    datos = datos.replace(/\s+/g, '');
+    if (!vistas[datos]) {
+      var n = imagenes.length + 1, ext = (tipo.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/\+.*/, '');
+      vistas[datos] = 'img' + n + '.' + uid() + '@edvolution.io';
+      imagenes.push({ cid: vistas[datos], tipo: tipo.toLowerCase(), datos: datos, nombre: 'imagen' + n + '.' + ext });
+    }
+    return attr + q + 'cid:' + vistas[datos] + q;
+  });
+  return { html: html, imagenes: imagenes };
+}
+
 function construirMime(o) {
   var limite = 'edv' + uid();
+  var enLinea = imagenesEnLinea(o.html);
   var h = [
     'From: ' + cabeceraUtf8(o.nombre) + ' <' + o.desde + '>',
     'To: ' + o.para,
@@ -21,7 +40,18 @@ function construirMime(o) {
   var parte = function (tipo, txt) {
     return ['--' + limite, 'Content-Type: ' + tipo + '; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(txt).replace(/(.{76})/g, '$1\r\n')].join('\r\n');
   };
-  return h.join('\r\n') + '\r\n\r\n' + parte('text/plain', o.texto) + '\r\n' + parte('text/html', o.html) + '\r\n--' + limite + '--';
+  var html = parte('text/html', enLinea.html);
+  if (enLinea.imagenes.length) {
+    // multipart/alternative → [texto, multipart/related → [html, imágenes]]
+    var rel = 'edvr' + uid();
+    html = ['--' + limite, 'Content-Type: multipart/related; boundary="' + rel + '"', '',
+      parte('text/html', enLinea.html).replace('--' + limite, '--' + rel)]
+      .concat(enLinea.imagenes.map(function (im) {
+        return ['--' + rel, 'Content-Type: ' + im.tipo + '; name="' + im.nombre + '"', 'Content-Transfer-Encoding: base64',
+          'Content-ID: <' + im.cid + '>', 'Content-Disposition: inline; filename="' + im.nombre + '"', '', im.datos.replace(/(.{76})/g, '$1\r\n')].join('\r\n');
+      })).join('\r\n') + '\r\n--' + rel + '--';
+  }
+  return h.join('\r\n') + '\r\n\r\n' + parte('text/plain', o.texto) + '\r\n' + html + '\r\n--' + limite + '--';
 }
 
 /** Envía y devuelve { id, threadId, messageId }. */
