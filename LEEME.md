@@ -68,6 +68,7 @@ Copia la URL que termina en **`/exec`**.
 - **Contactos**: se editan directamente en la pestaña *Contactos*. Columnas: `email`, `nombre`, `organizacion`, `cargo`, `listas` (separadas por comas, p. ej. `webinar-nov, direcciones`), `estado` (`activo` / `baja` / `rebotado`) y `consentimiento` (cómo y cuándo lo dio). Para importar, pega filas desde otro Excel.
 - **Variables**: `{{nombre}}` (solo el nombre de pila), `{{organizacion}}`, `{{cargo}}`. Con valor por defecto: `{{nombre|equipo}}`.
 - **Botón** (formato newsletter): una línea `>> [Hablamos](https://edvolution.io/contacto/)`.
+- **HTML propio**: en el editor, **Subir archivo .html** (o pega el HTML). Se envía tal cual, con `{{nombre}}` y demás variables. Pon `{{baja}}` en el enlace de baja; si no está, se añade un pie con él. El asunto se toma de `<!-- asunto: … -->` o del `<title>` si está vacío. Las imágenes deben ir con URL `https://` (las incrustadas no se ven en Gmail). Los HTML largos se guardan en trozos en la pestaña *Textos*.
 - **Prueba antes de enviar**: siempre "Enviar prueba" a ti mismo.
 - Para enviar algo ya mismo: **Edvolution Email → Procesar envíos ahora**.
 

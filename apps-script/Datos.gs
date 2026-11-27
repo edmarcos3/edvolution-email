@@ -8,6 +8,7 @@ var HOJAS = {
   Envios: ['id', 'campana_id', 'paso', 'email', 'fecha', 'message_id', 'thread_id', 'estado', 'error'],
   Enlaces: ['campana_id', 'paso', 'n', 'url'],
   Eventos: ['fecha', 'envio_id', 'tipo', 'detalle'],
+  Textos: ['id', 'parte', 'texto'], // cuerpos largos (HTML) partidos en trozos: una celda admite 50.000 caracteres
 };
 
 function prop(k, def) {
@@ -26,6 +27,11 @@ function libro() {
 function hoja(nombre) {
   if (_hojas[nombre]) return _hojas[nombre];
   var sh = _hojas[nombre] = libro().getSheetByName(nombre);
+  if (!sh && nombre === 'Textos') {
+    sh = _hojas[nombre] = libro().insertSheet(nombre);
+    sh.getRange(1, 1, 1, 3).setValues([HOJAS.Textos]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
   if (!sh) throw new Error('Falta la pestaña "' + nombre + '". Ejecuta Edvolution Email → Configuración inicial.');
   return sh;
 }
@@ -38,6 +44,10 @@ function leer(nombre) {
   return _memo[nombre].map(function (o) { var c = {}; for (var k in o) c[k] = o[k]; return c; });
 }
 function leerHoja(nombre) {
+  if (nombre === 'Campanas' || nombre === 'Pasos') return conTextos(leerHoja_(nombre));
+  return leerHoja_(nombre);
+}
+function leerHoja_(nombre) {
   var sh = hoja(nombre);
   var v = sh.getDataRange().getValues();
   var cab = v.shift() || [];
@@ -47,7 +57,33 @@ function leerHoja(nombre) {
     return o;
   });
 }
-function fila(nombre, obj) { return HOJAS[nombre].map(function (c) { return obj[c] === undefined || obj[c] === null ? '' : obj[c]; }); }
+function fila(nombre, obj) { return HOJAS[nombre].map(function (c) { return obj[c] === undefined || obj[c] === null ? '' : c === 'cuerpo' ? aCelda(obj[c]) : obj[c]; }); }
+
+// ── Textos largos ────────────────────────────────────────────────────
+var TROZO = 40000, REF_TEXTO = '@@texto:';
+/** Si el texto no cabe en una celda, lo guarda en trozos en "Textos" y devuelve una referencia. */
+function aCelda(v) {
+  v = String(v);
+  if (v.length <= TROZO) return v;
+  var id = huella(v).slice(0, 20);
+  if (!buscarFila('Textos', id)) {
+    var trozos = [];
+    for (var i = 0; i * TROZO < v.length; i++) trozos.push({ id: id, parte: i, texto: "'" + v.slice(i * TROZO, (i + 1) * TROZO) });
+    anadirVarios('Textos', trozos);
+  }
+  return REF_TEXTO + id;
+}
+/** Sustituye las referencias @@texto:… por el texto completo. */
+function conTextos(filas) {
+  if (!filas.some(function (f) { return String(f.cuerpo || '').indexOf(REF_TEXTO) === 0; })) return filas;
+  var partes = {};
+  leerHoja_('Textos').forEach(function (t) { (partes[t.id] = partes[t.id] || [])[Number(t.parte)] = String(t.texto); });
+  filas.forEach(function (f) {
+    var c = String(f.cuerpo || '');
+    if (c.indexOf(REF_TEXTO) === 0) f.cuerpo = (partes[c.slice(REF_TEXTO.length)] || []).join('');
+  });
+  return filas;
+}
 function anadir(nombre, obj) { olvidar(nombre); hoja(nombre).appendRow(fila(nombre, obj)); }
 function anadirVarios(nombre, objs) {
   if (!objs.length) return;
@@ -61,7 +97,7 @@ function actualizar(nombre, numFila, cambios) {
   var cab = HOJAS[nombre];
   Object.keys(cambios).forEach(function (k) {
     var j = cab.indexOf(k);
-    if (j >= 0) sh.getRange(numFila, j + 1).setValue(cambios[k]);
+    if (j >= 0) sh.getRange(numFila, j + 1).setValue(k === 'cuerpo' ? aCelda(cambios[k]) : cambios[k]);
   });
 }
 /** Busca una fila por el valor exacto de la primera columna (rápido, sin leer toda la hoja). */

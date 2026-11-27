@@ -153,9 +153,9 @@ async function editor() {
     ${sec ? d.pasos.map((p, i) => `<div class="paso ${i === E.sel ? 'sel' : ''}" data-paso="${i}">
         <div class="barra" style="margin:0"><b>Email ${i + 1}</b>${i ? `<span class="ayuda">si no responde en</span><input type="number" min="1" max="60" data-p="dias" data-i="${i}" value="${esc(p.dias)}" style="width:64px"><span class="ayuda">días (si cae en fin de semana, el lunes)</span>` : '<span class="ayuda">al activar</span>'}<span class="esp"></span>${i ? `<button class="btn peq mal" data-quitar="${i}">Quitar</button>` : ''}</div>
         <label class="et">Asunto${i ? ' (vacío = responde en el mismo hilo: "Re: …")' : ''}</label><input data-p="asunto" data-i="${i}" value="${esc(p.asunto)}">
-        <label class="et">Texto</label><textarea data-p="cuerpo" data-i="${i}">${esc(p.cuerpo)}</textarea></div>`).join('') + '<button class="btn" data-acc="masPaso">+ Añadir email</button>'
+        <label class="et">Texto (Markdown o HTML)</label>${subir(i)}<textarea data-p="cuerpo" data-i="${i}">${esc(p.cuerpo)}</textarea></div>`).join('') + '<button class="btn" data-acc="masPaso">+ Añadir email</button>'
       : `<label class="et">Asunto</label><input data-f="asunto" value="${esc(d.asunto)}">
-        <label class="et">Texto (Markdown o HTML)</label><div class="ayuda">Pega un HTML completo (empezando por <code>&lt;</code>) y se envía tal cual. Pon <code>{{baja}}</code> donde quieras el enlace de baja; si no lo pones, se añade un pie con él.</div><textarea data-f="cuerpo" style="min-height:340px">${esc(d.cuerpo)}</textarea>`}
+        <label class="et">Texto (Markdown o HTML)</label>${subir('')}<textarea data-f="cuerpo" style="min-height:340px">${esc(d.cuerpo)}</textarea>`}
       <p class="ayuda">Variables: <code>{{nombre}}</code> <code>{{organizacion}}</code> <code>{{cargo}}</code> · por defecto: <code>{{nombre|equipo}}</code>. Formato: <code>## título</code> <code>**negrita**</code> <code>[texto](https://…)</code> <code>- lista</code> · botón: <code>&gt;&gt; [Hablamos](https://edvolution.io/contacto/)</code>. El enlace de baja se añade solo.</p>
     </div>
     <div class="caja" style="margin-top:12px">
@@ -180,8 +180,8 @@ function vista() {
   }, window.vistaLocal ? 120 : 400);
 }
 async function guardar() {
-  const largo = [E.ed.cuerpo || ''].concat((E.ed.pasos || []).map((p) => p.cuerpo || '')).some((t) => t.length > 49000);
-  if (largo) throw new Error('El texto es demasiado largo para guardarlo (máx. ~49.000 caracteres). Quita estilos o imágenes incrustadas del HTML.');
+  const largo = [E.ed.cuerpo || ''].concat((E.ed.pasos || []).map((p) => p.cuerpo || '')).some((t) => t.length > 1500000);
+  if (largo) throw new Error('El texto es demasiado grande (máx. 1,5 MB). Quita las imágenes incrustadas del HTML y usa imágenes con URL.');
   E.ed.id = await run('guardarCampana', E.ed);
   const g = $('#guardado'); if (g) g.textContent = 'Guardado ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
   return E.ed.id;
@@ -347,6 +347,31 @@ document.addEventListener('input', (ev) => {
   if (!E.ed) return;
   if (t.dataset.f) { E.ed[t.dataset.f] = t.value; if (t.dataset.f !== 'nombre') vista(); }
   if (t.dataset.p) { const i = Number(t.dataset.i); E.ed.pasos[i][t.dataset.p] = t.value; if (i !== E.sel) { E.sel = i; document.querySelectorAll('.paso').forEach((p) => p.classList.toggle('sel', Number(p.dataset.paso) === i)); } vista(); }
+});
+// ── Subir un archivo .html como cuerpo del email ─────────────────────
+function subir(i) {
+  return `<div class="barra" style="margin:4px 0 6px"><label class="btn peq" style="cursor:pointer">Subir archivo .html<input type="file" accept=".html,.htm,text/html" data-subir="${i}" style="display:none"></label>
+    <span class="ayuda" style="margin:0">o pega el HTML. Se envía tal cual; pon <code>{{baja}}</code> donde quieras el enlace de baja (si no, se añade un pie con él).</span></div>`;
+}
+function avisosHtml(h) {
+  const av = [];
+  if (/src=["']data:/i.test(h)) av.push('lleva imágenes incrustadas (Gmail no las muestra: súbelas a la web y usa su URL)');
+  if (/<img[^>]+src=["'](?!https?:|data:|\{\{)/i.test(h)) av.push('tiene imágenes con ruta local (no se verán: necesitan una URL https://…)');
+  if (/<script/i.test(h)) av.push('tiene scripts (los clientes de correo los ignoran)');
+  if (new Blob([h]).size > 100 * 1024) av.push('pesa más de 100 KB (Gmail lo cortará con "Ver mensaje completo")');
+  return av;
+}
+document.addEventListener('change', async (ev) => {
+  const t = ev.target;
+  if (t.dataset.subir === undefined || !E.ed || !t.files[0]) return;
+  const f = t.files[0];
+  let h = await f.text();
+  const m = h.match(/<!--\s*asunto:\s*([^>]*?)\s*-->/i) || h.match(/<title>([^<]*)<\/title>/i); // asunto sugerido
+  if (t.dataset.subir === '') { E.ed.cuerpo = h; if (!E.ed.asunto && m) E.ed.asunto = m[1].trim(); if (!E.ed.nombre) E.ed.nombre = f.name.replace(/\.html?$/i, ''); }
+  else { const p = E.ed.pasos[Number(t.dataset.subir)]; p.cuerpo = h; if (!p.asunto && m && Number(t.dataset.subir) === 0) p.asunto = m[1].trim(); E.sel = Number(t.dataset.subir); }
+  editor();
+  const av = avisosHtml(h);
+  toast(`Cargado ${f.name}` + (av.length ? ' · Ojo: ' + av.join('; ') : ''), av.length ? 12000 : 4000);
 });
 document.addEventListener('change', (ev) => { if (E.ed && ['lista', 'formato'].includes(ev.target.dataset.f)) { E.ed[ev.target.dataset.f] = ev.target.value; vista(); } });
 
