@@ -160,7 +160,7 @@ async function editor() {
     </div>
     <div class="caja" style="margin-top:12px">
       <div class="barra" style="margin:0"><button class="btn p" data-acc="guardar">Guardar</button><input id="emailsPrueba" placeholder="emails de prueba" value="${esc(E.datos.ajustes.remitente)}" style="flex:1;min-width:160px"><button class="btn" data-acc="prueba">Enviar prueba</button></div>
-      <div class="barra" style="margin:10px 0 0"><button class="btn ok" data-acc="preparar">${sec ? 'Activar secuencia…' : 'Enviar o programar…'}</button><span class="esp"></span>${d.id ? `<button class="btn peq mal" data-acc="eliminar">Eliminar borrador</button>` : ''}</div>
+      <div class="barra" style="margin:10px 0 0"><button class="btn ok" data-acc="preparar">${sec ? 'Activar secuencia…' : 'Enviar o programar…'}</button><span class="esp"></span>${d.id ? `<button class="btn peq" data-acc="duplicar" data-id="${d.id}">Duplicar</button><button class="btn peq mal" data-acc="eliminar" data-id="${d.id}" data-estado="${esc(d.estado || 'borrador')}">Eliminar</button>` : ''}</div>
       <div id="confirmar"></div>
     </div>
   </div>
@@ -209,7 +209,9 @@ async function detalle(id) {
       ${c.estado === 'programada' ? `<button class="btn" data-estado-a="borrador" data-id="${c.id}">Cancelar programación</button>` : ''}
       ${c.estado === 'activa' ? `<button class="btn" data-estado-a="pausada" data-id="${c.id}">Pausar</button>` : ''}
       ${c.estado === 'pausada' ? `<button class="btn ok" data-estado-a="activa" data-id="${c.id}">Reanudar</button>` : ''}
-      ${sec ? `<button class="btn" data-acc="editarSec" data-id="${c.id}">Editar emails</button>` : ''}</div>
+      ${sec ? `<button class="btn" data-acc="editarSec" data-id="${c.id}">Editar emails</button>` : ''}
+      <button class="btn" data-acc="duplicar" data-id="${c.id}">Duplicar</button>
+      <button class="btn mal" data-acc="eliminar" data-id="${c.id}" data-estado="${esc(c.estado)}">Eliminar</button></div>
     <h1>${esc(c.nombre)}</h1><p class="sub">${TIPO[c.tipo]} · <span class="estado ${c.estado}">${esc(c.estado)}</span> · lista ${esc(c.lista || 'todos')}${c.programada ? ' · ' + (c.estado === 'programada' ? 'sale el ' : 'desde el ') + fmt(c.programada) : ''}</p>
     <div class="kpis">
       <div class="kpi d"><b>${total}</b><span>personas contactadas</span></div>
@@ -319,7 +321,21 @@ document.addEventListener('click', async (ev) => {
         toast(E.ed.tipo === 'secuencia' ? `Secuencia activa: ${r.n} contactos` : `Programada para ${r.n} contactos · ${fmt(r.fecha)}`, 6000);
         const id = E.ed.id; E.ed = null; return detalle(id);
       }
-      case 'eliminar': if (!confirm('¿Eliminar este borrador?')) return; await run('eliminarCampana', E.ed.id); toast('Eliminado'); return inicio();
+      case 'eliminar': {
+        const borrador = D.estado === 'borrador';
+        const aviso = borrador ? '¿Eliminar este borrador?'
+          : D.estado === 'activa' || D.estado === 'pausada' ? '¿Eliminar esta secuencia?\n\nDejará de enviar los emails pendientes y desaparecerá del panel con sus métricas. Los emails ya enviados siguen funcionando (enlaces y baja). No se puede deshacer.'
+          : D.estado === 'programada' ? '¿Eliminar esta campaña programada? No se enviará. No se puede deshacer.'
+          : '¿Eliminar esta campaña?\n\nDesaparecerá del panel con sus métricas. Los emails ya enviados siguen funcionando (enlaces y baja). No se puede deshacer.';
+        if (!confirm(aviso)) return;
+        await run('eliminarCampana', D.id); E.ed = null; toast('Eliminada'); return inicio();
+      }
+      case 'duplicar': {
+        if (E.ed && E.ed.id === D.id && E.ed.estado === 'borrador') await guardar(); // no perder cambios sin guardar
+        toast('Duplicando…');
+        const nuevo = await run('duplicarCampana', D.id);
+        E.ed = await run('obtenerCampana', nuevo); E.sel = 0; toast('Copia creada: cámbiale lo que necesites'); return editor();
+      }
       case 'editarSec': E.ed = await run('obtenerCampana', D.id); E.sel = 0; return editor();
       case 'enviarMas': {
         const lista = !!D.lista, texto = lista ? '' : $('#masEmails').value.trim();

@@ -183,17 +183,32 @@ function cambiarEstado(id, estado) {
 function eliminarCampana(id) {
   var c = buscarFila('Campanas', id);
   if (!c) return true;
-  if (['borrador'].indexOf(c.estado) < 0) throw new Error('Solo se pueden eliminar borradores');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+  c = buscarFila('Campanas', id); if (!c) return true;
   var borrar = function (nombre, campo) {
     var sh = hoja(nombre);
     leer(nombre).filter(function (x) { return String(x[campo]) === String(id); }).map(function (x) { return x._fila; })
       .sort(function (a, b) { return b - a; }).forEach(function (f) { sh.deleteRow(f); });
     olvidar(nombre);
   };
-  borrar('Pasos', 'secuencia_id'); borrar('Enlaces', 'campana_id'); borrar('Inscripciones', 'secuencia_id');
+  // Si ya se envió, se conservan Envios y Enlaces: los emails que ya están en los buzones
+  // siguen funcionando (enlaces y baja). Al borrar las inscripciones, una secuencia deja de enviar.
+  borrar('Pasos', 'secuencia_id'); borrar('Inscripciones', 'secuencia_id');
+  if (c.estado === 'borrador') borrar('Enlaces', 'campana_id');
   hoja('Campanas').deleteRow(c._fila);
   olvidar('Campanas');
   return true;
+  } finally { lock.releaseLock(); }
+}
+
+/** Copia el contenido (asunto, texto, pasos, lista, formato) en un borrador nuevo. Sin envíos ni métricas. */
+function duplicarCampana(id) {
+  var o = obtenerCampana(id);
+  return guardarCampana({
+    tipo: o.tipo, nombre: 'Copia de ' + o.nombre, lista: o.lista, formato: o.formato, asunto: o.asunto, cuerpo: o.cuerpo,
+    pasos: o.tipo === 'secuencia' ? o.pasos : undefined,
+  });
 }
 
 /** Correos de una campaña que ya han salido bien (los que dieron error se pueden volver a enviar). */
