@@ -1,0 +1,10 @@
+const { ctx: c, enviados } = require('./banco.js');
+const ok = (cond, m) => { console.log((cond ? 'OK   ' : 'FALLO') + ' ' + m); if (!cond) process.exitCode = 1; };
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const big = '<!doctype html><html><body><p>Hola {{nombre}}</p><img src="data:image/png;base64,' + png + '"><img src="data:image/png;base64,' + png + '"><a href="https://edvolution.io/a?x=1&amp;y=2">A</a><p>' + 'y'.repeat(90000) + '</p></body></html>';
+const id = c.guardarCampana({ tipo: 'campana', nombre: 'G', asunto: 'Hola', cuerpo: big, formato: 'newsletter' });
+ok(c.obtenerCampana(id).cuerpo === big, 'HTML largo se guarda en trozos y se lee igual');
+const e = c.prepararEmail({ asunto: 'x', cuerpo: big, formato: 'newsletter' }, { nombre: 'Ana López' }, 'abcdef0123456789', null);
+ok(e.html.includes('Hola Ana') && e.html.includes('baja.html') && e.html.includes('r.html?e='), 'variables, pie de baja y clics');
+const m = c.construirMime({ nombre: 'Yo', desde: 'hola@ejemplo.test', para: 'a@ejemplo.test', asunto: 'x', html: e.html, texto: e.texto });
+ok(/multipart\/related/.test(m) && (m.match(/Content-ID:/g) || []).length === 1 && !/data:image/.test(Buffer.from(m.split('text/html; charset=UTF-8')[1].split('\r\n\r\n')[1].split('--')[0].replace(/\s/g, ''), 'base64').toString()), 'imágenes incrustadas → 1 adjunto en línea (repetida una vez)');

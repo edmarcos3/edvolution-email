@@ -1,0 +1,17 @@
+const { ctx: c, tablas: T, enviados, contacto, olvidarTodo } = require('./banco.js');
+const ok = (cond, m) => { console.log((cond ? 'OK   ' : 'FALLO') + ' ' + m); if (!cond) process.exitCode = 1; };
+contacto('a@ejemplo.test', 'l1'); contacto('b@ejemplo.test', 'l1'); contacto('baja@ejemplo.test', 'l1', 'baja'); contacto('fuera@ejemplo.test', 'otra');
+const id = c.guardarCampana({ tipo: 'campana', nombre: 'Camp', lista: 'l1', asunto: 'Hola', cuerpo: 'Hola {{nombre}}', formato: 'personal' });
+let err = ''; try { c.enviarAMas(id, 'x@ejemplo.test', ''); } catch (e) { err = e.message; } ok(/aún no se ha enviado/.test(err), 'borrador: no deja');
+c.programar(id, 'ahora'); olvidarTodo(); c.enviarCampanas({ fin: Date.now() + 60000, quedan: 100, enviados: 0, enlaces: {} }); olvidarTodo();
+ok(enviados.length === 2 && T.Campanas[1][8] === 'enviada', 'campaña enviada a 2');
+contacto('c@ejemplo.test', 'l1'); olvidarTodo();
+ok(c.detalleCampana(id).pendientesLista === 1, '1 pendiente de la lista');
+let r = c.enviarAMas(id, '', ''); ok(r.enviados === 1, 'lista: envía al nuevo');
+r = c.enviarAMas(id, 'a@ejemplo.test, Fuera@ejemplo.test; baja@ejemplo.test <nuevo@ejemplo.test>', '');
+ok(r.enviados === 1 && r.ya.length === 1 && r.inactivos.length === 1 && r.faltan.join() === 'nuevo@ejemplo.test', 'pegar: ya, baja, falta y envía a fuera ' + JSON.stringify(r));
+r = c.enviarAMas(id, 'nuevo@ejemplo.test', 'webinar 2/12'); ok(r.enviados === 1 && r.nuevos === 1, 'con consentimiento: lo añade y envía');
+const nuevo = T.Contactos.find((x) => x[0] === 'nuevo@ejemplo.test'); ok(nuevo && nuevo[4] === 'l1' && nuevo[6] === 'webinar 2/12', 'contacto nuevo en la lista con consentimiento');
+ok(enviados.length === 5 && T.Campanas[1][11] === 5, 'total 5 envíos y total de campaña 5');
+r = c.enviarAMas(id, 'a@ejemplo.test b@ejemplo.test c@ejemplo.test', ''); ok(r.enviados === 0 && r.ya.length === 3, 'nadie lo recibe dos veces');
+ok(c.detalleCampana(id).pendientesLista === 0, '0 pendientes');

@@ -196,6 +196,57 @@ function eliminarCampana(id) {
   return true;
 }
 
+/** Correos de una campaña que ya han salido bien (los que dieron error se pueden volver a enviar). */
+function yaRecibieron(id) {
+  var hechos = {};
+  leer('Envios').forEach(function (e) { if (String(e.campana_id) === String(id) && e.estado === 'enviado') hechos[String(e.email).trim().toLowerCase()] = 1; });
+  return hechos;
+}
+
+/**
+ * Envía una campaña ya enviada a quien se quedó fuera.
+ * texto: emails pegados (los que no están en Contactos se añaden si se indica el consentimiento).
+ * Sin texto: a los contactos de la lista que aún no la han recibido (p. ej. añadidos después).
+ */
+function enviarAMas(id, texto, consentimiento) {
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var c = leer('Campanas').filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!c || c.tipo !== 'campana') throw new Error('Solo para campañas');
+    if (['enviada', 'enviando'].indexOf(c.estado) < 0) throw new Error('La campaña aún no se ha enviado: añade los contactos a su lista y saldrán con ella');
+    var hechos = yaRecibieron(id);
+    var r = { enviados: 0, ya: [], inactivos: [], faltan: [], nuevos: 0, errores: 0, sinMargen: 0 };
+    var destino = [];
+    if (String(texto || '').trim()) {
+      var contactos = {}; leer('Contactos').forEach(function (x) { contactos[String(x.email).trim().toLowerCase()] = x; });
+      var vistos = {};
+      String(texto).split(/[,;\s]+/).map(function (e) { return e.trim().toLowerCase().replace(/^<|>$/g, ''); }).filter(function (e) { return RE_EMAIL.test(e); }).forEach(function (em) {
+        if (vistos[em]) return; vistos[em] = 1;
+        if (hechos[em]) return r.ya.push(em);
+        var ct = contactos[em];
+        if (ct && !activo(ct)) return r.inactivos.push(em);
+        if (!ct) {
+          if (!String(consentimiento || '').trim()) return r.faltan.push(em);
+          ct = { email: em, listas: c.lista || '', estado: 'activo', consentimiento: String(consentimiento).trim(), alta: new Date(), notas: 'Añadido al enviar «' + c.nombre + '»' };
+          anadir('Contactos', ct); r.nuevos++;
+        }
+        ct.email = em;
+        destino.push(ct);
+      });
+    } else {
+      destino = contactosDeLista(c.lista).filter(function (x) { return !hechos[x.email]; });
+    }
+    var ctx = { fin: Date.now() + 4 * 60 * 1000, quedan: ajustes().limite - enviadosHoy(), enlaces: {} };
+    destino.forEach(function (ct) {
+      if (!hayMargen(ctx)) { r.sinMargen++; return; }
+      if (enviarA(c.id, 1, c, ct, null, ctx.enlaces)) { r.enviados++; ctx.quedan--; } else r.errores++;
+      Utilities.sleep(250);
+    });
+    if (r.enviados) actualizar('Campanas', c._fila, { total: Object.keys(yaRecibieron(id)).length });
+    return r;
+  } finally { lock.releaseLock(); }
+}
+
 function detalleCampana(id) {
   var envios = leer('Envios').filter(function (e) { return String(e.campana_id) === String(id); });
   var ids = {}; envios.forEach(function (e) { ids[e.id] = { email: e.email, paso: e.paso, fecha: aIso(e.fecha), estado: e.estado, error: e.error, aperturas: 0, clics: 0, respuesta: false, rebote: false, baja: false }; });
@@ -210,6 +261,7 @@ function detalleCampana(id) {
   });
   return {
     campana: obtenerCampana(id),
+    pendientesLista: (function () { var h = yaRecibieron(id); var c = leer('Campanas').filter(function (x) { return String(x.id) === String(id); })[0]; return c && c.tipo === 'campana' ? contactosDeLista(c.lista).filter(function (x) { return !h[x.email]; }).length : 0; })(),
     envios: Object.keys(ids).map(function (k) { return ids[k]; }).sort(function (a, b) { return String(b.fecha).localeCompare(String(a.fecha)); }),
     enlaces: Object.keys(enlaces).map(function (k) { return { url: k, clics: enlaces[k].clics, personas: Object.keys(enlaces[k].personas).length }; }).sort(function (a, b) { return b.clics - a.clics; }),
     inscripciones: leer('Inscripciones').filter(function (i) { return String(i.secuencia_id) === String(id); })

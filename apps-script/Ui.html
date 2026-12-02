@@ -218,6 +218,12 @@ async function detalle(id) {
       <div class="kpi"><b>${pct(personas((e) => e.aperturas), total)}</b><span>abrieron (orientativo)</span></div>
       <div class="kpi"><b>${personas((e) => e.rebote)} · ${personas((e) => e.baja)}</b><span>rebotes · bajas</span></div>
     </div>
+    ${!sec && ['enviada', 'enviando'].includes(c.estado) ? `<h2>Enviar a alguien que se quedó fuera</h2><div class="caja">
+      ${d.pendientesLista ? `<p style="margin:0 0 8px"><b>${d.pendientesLista}</b> contacto${d.pendientesLista === 1 ? '' : 's'} de la lista ${esc(c.lista || 'todos')} aún no la ha${d.pendientesLista === 1 ? '' : 'n'} recibido (p. ej. añadidos después). <button class="btn peq" data-acc="enviarMas" data-id="${c.id}" data-lista="1">Enviársela</button></p>` : ''}
+      <p class="ayuda" style="margin:0 0 6px">O pega emails. Se envía el mismo correo; nadie lo recibe dos veces y se saltan las bajas y rebotes.</p>
+      <textarea id="masEmails" style="min-height:60px" placeholder="email1@centro.es, email2@colegio.org"></textarea>
+      <input id="masCons" placeholder="Si alguno no está en Contactos: cómo dio el consentimiento (p. ej. asistente webinar 2/12)" style="margin-top:6px">
+      <button class="btn ok" data-acc="enviarMas" data-id="${c.id}" style="margin-top:6px">Enviar ahora</button></div>` : ''}
     ${sec ? `<h2>Añadir contactos a la secuencia</h2><div class="caja"><p class="ayuda" style="margin:0 0 6px">Pega emails que ya estén en Contactos (p. ej. asistentes a un webinar). Empiezan por el email 1 en la próxima vuelta.</p>
       <textarea id="inscribir" style="min-height:70px" placeholder="email1@centro.es, email2@colegio.org"></textarea><button class="btn" data-acc="inscribir" data-id="${c.id}" style="margin-top:6px">Añadir</button></div>
       <h2>Contactos en la secuencia</h2><div class="caja">${d.inscripciones.length ? `<table><tr><th>Email</th><th>Próximo email</th><th>Cuándo</th><th>Estado</th></tr>${d.inscripciones.map((i) => `<tr><td>${esc(i.email)}</td><td>${i.estado === 'activa' ? 'nº ' + i.paso : '—'}</td><td class="ayuda">${i.estado === 'activa' ? fmt(i.proximo) : ''}</td><td><span class="estado ${i.estado}">${esc(i.estado)}</span></td></tr>`).join('')}</table>` : '<p class="ayuda">Nadie todavía.</p>'}</div>` : ''}
@@ -315,6 +321,24 @@ document.addEventListener('click', async (ev) => {
       }
       case 'eliminar': if (!confirm('¿Eliminar este borrador?')) return; await run('eliminarCampana', E.ed.id); toast('Eliminado'); return inicio();
       case 'editarSec': E.ed = await run('obtenerCampana', D.id); E.sel = 0; return editor();
+      case 'enviarMas': {
+        const lista = !!D.lista, texto = lista ? '' : $('#masEmails').value.trim();
+        if (!lista && !texto) return toast('Pega al menos un email');
+        if (!confirm(lista ? '¿Enviar la campaña a los contactos de la lista que aún no la han recibido?' : '¿Enviar ahora la campaña a estos emails?')) return;
+        t.disabled = true; toast('Enviando…', 60000);
+        try {
+          const r = await run('enviarAMas', D.id, texto, lista ? '' : $('#masCons').value);
+          const partes = [`${r.enviados} enviado${r.enviados === 1 ? '' : 's'}`];
+          if (r.nuevos) partes.push(`${r.nuevos} añadido${r.nuevos === 1 ? '' : 's'} a Contactos`);
+          if (r.ya.length) partes.push(`${r.ya.length} ya lo tenía${r.ya.length === 1 ? '' : 'n'}`);
+          if (r.inactivos.length) partes.push(`${r.inactivos.length} de baja o rebotado${r.inactivos.length === 1 ? '' : 's'}`);
+          if (r.faltan.length) partes.push(`${r.faltan.length} sin enviar: no están en Contactos (indica el consentimiento): ${r.faltan.join(', ')}`);
+          if (r.errores) partes.push(`${r.errores} con error`);
+          if (r.sinMargen) partes.push(`${r.sinMargen} sin enviar: límite diario alcanzado`);
+          toast(partes.join(' · '), 12000);
+        } finally { t.disabled = false; }
+        return detalle(D.id);
+      }
       case 'inscribir': {
         const r = await run('inscribir', D.id, $('#inscribir').value);
         toast(`${r.nuevos} añadidos` + (r.faltan.length ? ` · ${r.faltan.length} no están en Contactos` : '') + (r.inactivos.length ? ` · ${r.inactivos.length} de baja o rebotados` : ''), 7000);

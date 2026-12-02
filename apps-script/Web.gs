@@ -25,7 +25,7 @@ function doPost(e) {
 // La clave se crea en la hoja: Edvolution Email → Crear clave de acceso web. Solo se guarda su huella (SHA-256).
 
 var API_PERMITIDAS = ['datosApp', 'obtenerCampana', 'guardarCampana', 'vistaPrevia', 'enviarPrueba', 'programar', 'inscribir',
-  'cambiarEstado', 'eliminarCampana', 'detalleCampana', 'guardarAjustes', 'listarContactos', 'guardarContacto', 'importarContactos', 'procesar'];
+  'cambiarEstado', 'eliminarCampana', 'detalleCampana', 'guardarAjustes', 'listarContactos', 'guardarContacto', 'importarContactos', 'procesar', 'enviarAMas'];
 
 var API_LECTURA = ['datosApp', 'obtenerCampana', 'vistaPrevia', 'detalleCampana', 'listarContactos'];
 
