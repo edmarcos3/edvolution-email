@@ -211,6 +211,23 @@ function duplicarCampana(id) {
   });
 }
 
+/**
+ * Lee personas pegadas a mano, una por línea:
+ *   "Nombre Apellidos <email>"  ·  "email, Nombre Apellidos, Centro, Cargo"  ·  filas copiadas de Excel (tabuladas)
+ * Si una línea tiene varios emails, cada uno va sin nombre. Devuelve [{ email, nombre, organizacion, cargo }].
+ */
+function leerPegado(texto) {
+  var out = [];
+  String(texto || '').split(/\r?\n/).forEach(function (l) {
+    var emails = l.match(/[^@\s<>,;"'()\t]+@[^@\s<>,;"'()\t]+\.[^@\s<>,;"'()\t]+/g) || [];
+    if (emails.length !== 1) { emails.forEach(function (e) { out.push({ email: e.toLowerCase() }); }); return; }
+    var resto = l.replace(emails[0], '').replace(/[<>()"]/g, ' ');
+    var celdas = resto.split(/\t|;|,|\|/).map(function (x) { return x.trim().replace(/\s+/g, ' '); }).filter(String);
+    out.push({ email: emails[0].toLowerCase(), nombre: celdas[0] || '', organizacion: celdas[1] || '', cargo: celdas[2] || '' });
+  });
+  return out;
+}
+
 /** Correos de una campaña que ya han salido bien (los que dieron error se pueden volver a enviar). */
 function yaRecibieron(id) {
   var hechos = {};
@@ -230,21 +247,28 @@ function enviarAMas(id, texto, consentimiento) {
     if (!c || c.tipo !== 'campana') throw new Error('Solo para campañas');
     if (['enviada', 'enviando'].indexOf(c.estado) < 0) throw new Error('La campaña aún no se ha enviado: añade los contactos a su lista y saldrán con ella');
     var hechos = yaRecibieron(id);
-    var r = { enviados: 0, ya: [], inactivos: [], faltan: [], nuevos: 0, errores: 0, sinMargen: 0 };
+    var r = { enviados: 0, ya: [], inactivos: [], faltan: [], nuevos: 0, errores: 0, sinMargen: 0, sinNombre: [] };
     var destino = [];
     if (String(texto || '').trim()) {
       var contactos = {}; leer('Contactos').forEach(function (x) { contactos[String(x.email).trim().toLowerCase()] = x; });
       var vistos = {};
-      String(texto).split(/[,;\s]+/).map(function (e) { return e.trim().toLowerCase().replace(/^<|>$/g, ''); }).filter(function (e) { return RE_EMAIL.test(e); }).forEach(function (em) {
+      leerPegado(texto).filter(function (p) { return RE_EMAIL.test(p.email); }).forEach(function (p) {
+        var em = p.email;
         if (vistos[em]) return; vistos[em] = 1;
         if (hechos[em]) return r.ya.push(em);
         var ct = contactos[em];
         if (ct && !activo(ct)) return r.inactivos.push(em);
         if (!ct) {
           if (!String(consentimiento || '').trim()) return r.faltan.push(em);
-          ct = { email: em, listas: c.lista || '', estado: 'activo', consentimiento: String(consentimiento).trim(), alta: new Date(), notas: 'Añadido al enviar «' + c.nombre + '»' };
+          ct = { email: em, nombre: p.nombre, organizacion: p.organizacion, cargo: p.cargo, listas: c.lista || '', estado: 'activo', consentimiento: String(consentimiento).trim(), alta: new Date(), notas: 'Añadido al enviar «' + c.nombre + '»' };
           anadir('Contactos', ct); r.nuevos++;
+        } else {
+          // Completa lo que le falte al contacto con lo pegado (nunca sobrescribe)
+          var cambios = {};
+          ['nombre', 'organizacion', 'cargo'].forEach(function (k) { if (!String(ct[k] || '').trim() && p[k]) cambios[k] = ct[k] = p[k]; });
+          if (Object.keys(cambios).length) actualizar('Contactos', ct._fila, cambios);
         }
+        if (!String(ct.nombre || '').trim()) r.sinNombre.push(em);
         ct.email = em;
         destino.push(ct);
       });

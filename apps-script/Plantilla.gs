@@ -36,11 +36,17 @@ function mdAHtml(md) {
   return out.join('\n');
 }
 
-/** Sustituye {{nombre}}, {{organizacion}}, {{cargo}}, {{email}}. Admite valor por defecto: {{nombre|equipo}}. */
+/**
+ * Sustituye {{nombre}} (nombre de pila), {{apellidos}}, {{nombre_completo}}, {{organizacion}}, {{cargo}}, {{email}}.
+ * Admite valor por defecto: {{nombre|equipo}}.
+ */
 function personalizar(texto, c) {
-  return String(texto || '').replace(/\{\{\s*(nombre|organizacion|organización|cargo|email)\s*(?:\|([^}]*))?\}\}/gi, function (_, campo, def) {
-    var k = campo.toLowerCase().replace('organización', 'organizacion');
-    var v = String((c && c[k]) || '').trim();
+  return String(texto || '').replace(/\{\{\s*(nombre[ _]completo|nombre|apellidos|organizacion|organización|cargo|email)\s*(?:\|([^}]*))?\}\}/gi, function (_, campo, def) {
+    var k = campo.toLowerCase().replace('organización', 'organizacion').replace(' ', '_');
+    var completo = String((c && c.nombre) || '').trim().replace(/\s+/g, ' ');
+    var apellidos = String((c && c.apellidos) || '').trim() || completo.split(' ').slice(1).join(' ');
+    var v = k === 'nombre_completo' ? (completo + (c && c.apellidos ? ' ' + String(c.apellidos).trim() : '')).trim()
+      : k === 'apellidos' ? apellidos : String((c && c[k]) || '').trim();
     if (k === 'nombre' && v) v = v.split(/\s+/)[0]; // solo el nombre de pila
     return v || (def || '').trim();
   });

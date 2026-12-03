@@ -66,7 +66,7 @@ Copia la URL que termina en **`/exec`**.
 ## Uso diario
 
 - **Contactos**: se editan directamente en la pestaña *Contactos*. Columnas: `email`, `nombre`, `organizacion`, `cargo`, `listas` (separadas por comas, p. ej. `webinar-nov, direcciones`), `estado` (`activo` / `baja` / `rebotado`) y `consentimiento` (cómo y cuándo lo dio). Para importar, pega filas desde otro Excel.
-- **Variables**: `{{nombre}}` (solo el nombre de pila), `{{organizacion}}`, `{{cargo}}`. Con valor por defecto: `{{nombre|equipo}}`.
+- **Variables**: `{{nombre}}` (solo el nombre de pila), `{{apellidos}}`, `{{nombre_completo}}`, `{{organizacion}}`, `{{cargo}}`. Con valor por defecto: `{{nombre|equipo}}`.
 - **Botón** (formato newsletter): una línea `>> [Hablamos](https://edvolution.io/contacto/)`.
 - **HTML propio**: en el editor, **Subir archivo .html** (o pega el HTML). Se envía tal cual, con `{{nombre}}` y demás variables. Pon `{{baja}}` en el enlace de baja; si no está, se añade un pie con él. El asunto se toma de `<!-- asunto: … -->` o del `<title>` si está vacío. Las imágenes incrustadas (`data:`) se envían como imágenes en línea; las de ruta local no se ven, necesitan URL `https://`. Los HTML largos se guardan en trozos en la pestaña *Textos*.
 - **Se olvidó a alguien**: en el detalle de una campaña enviada, "Enviar a alguien que se quedó fuera". Envía el mismo correo a los contactos nuevos de la lista o a emails pegados; nadie lo recibe dos veces y se saltan bajas y rebotes.

@@ -1,0 +1,17 @@
+const { ctx: c, tablas: T, enviados, contacto, olvidarTodo } = require('./banco.js');
+const ok = (cond, m) => { console.log((cond ? 'OK   ' : 'FALLO') + ' ' + m); if (!cond) process.exitCode = 1; };
+const p = c.leerPegado('Lucía Martín Pérez <lucia@ejemplo.test>\npedro@ejemplo.test, Pedro Gómez, Colegio Ejemplo, Director\nana@ejemplo.test\tAna Ruiz\tIES Sur\nx@ejemplo.test, y@ejemplo.test\nemail\tnombre');
+ok(JSON.stringify(p.map((x) => [x.email, x.nombre || '', x.organizacion || ''])) === JSON.stringify([['lucia@ejemplo.test', 'Lucía Martín Pérez', ''], ['pedro@ejemplo.test', 'Pedro Gómez', 'Colegio Ejemplo'], ['ana@ejemplo.test', 'Ana Ruiz', 'IES Sur'], ['x@ejemplo.test', '', ''], ['y@ejemplo.test', '', '']]), 'lee nombre, centro y varias formas de pegar');
+const v = c.personalizar('{{nombre}}|{{apellidos}}|{{nombre_completo}}|{{nombre|equipo}}', { nombre: 'Lucía Martín Pérez' });
+ok(v === 'Lucía|Martín Pérez|Lucía Martín Pérez|Lucía', 'variables nombre, apellidos y completo: ' + v);
+ok(c.personalizar('{{nombre|equipo}} {{apellidos}}', {}) === 'equipo ', 'valores por defecto sin nombre');
+contacto('a@ejemplo.test', 'l1'); T.Contactos.push(['sinnombre@ejemplo.test', '', '', '', 'otra', 'activo', 'x', '', '']);
+const id = c.guardarCampana({ tipo: 'campana', nombre: 'C', lista: 'l1', asunto: 'Hola {{nombre}}', cuerpo: 'Hola {{nombre_completo}}', formato: 'personal' });
+c.programar(id, 'ahora'); olvidarTodo(); c.enviarCampanas({ fin: Date.now() + 60000, quedan: 100, enviados: 0, enlaces: {} }); olvidarTodo();
+const n0 = enviados.length;
+const r = c.enviarAMas(id, 'Lucía Martín Pérez <lucia@ejemplo.test>\nSandra López <sinnombre@ejemplo.test>\nnadie@ejemplo.test', 'webinar');
+ok(r.enviados === 3 && r.nuevos === 2 && r.sinNombre.join() === 'nadie@ejemplo.test', 'envía, crea y avisa de los que no tienen nombre ' + JSON.stringify(r));
+const html = (i) => { const m = enviados[i]; const b = m.split('text/html; charset=UTF-8')[1].split('\r\n\r\n')[1].split('\r\n--')[0]; return Buffer.from(b.replace(/\s/g, ''), 'base64').toString(); };
+ok(html(n0).includes('Hola Lucía Martín Pérez'), 'nuevo contacto personalizado');
+ok(html(n0 + 1).includes('Hola Sandra López'), 'contacto existente sin nombre: se completa y personaliza');
+ok(T.Contactos.find((x) => x[0] === 'sinnombre@ejemplo.test')[1] === 'Sandra López', 'nombre guardado en Contactos');

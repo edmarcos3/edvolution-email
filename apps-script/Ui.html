@@ -156,7 +156,7 @@ async function editor() {
         <label class="et">Texto (Markdown o HTML)</label>${subir(i)}<textarea data-p="cuerpo" data-i="${i}">${esc(p.cuerpo)}</textarea></div>`).join('') + '<button class="btn" data-acc="masPaso">+ Añadir email</button>'
       : `<label class="et">Asunto</label><input data-f="asunto" value="${esc(d.asunto)}">
         <label class="et">Texto (Markdown o HTML)</label>${subir('')}<textarea data-f="cuerpo" style="min-height:340px">${esc(d.cuerpo)}</textarea>`}
-      <p class="ayuda">Variables: <code>{{nombre}}</code> <code>{{organizacion}}</code> <code>{{cargo}}</code> · por defecto: <code>{{nombre|equipo}}</code>. Formato: <code>## título</code> <code>**negrita**</code> <code>[texto](https://…)</code> <code>- lista</code> · botón: <code>&gt;&gt; [Hablamos](https://edvolution.io/contacto/)</code>. El enlace de baja se añade solo.</p>
+      <p class="ayuda">Variables: <code>{{nombre}}</code> <code>{{apellidos}}</code> <code>{{nombre_completo}}</code> <code>{{organizacion}}</code> <code>{{cargo}}</code> · por defecto: <code>{{nombre|equipo}}</code>. Formato: <code>## título</code> <code>**negrita**</code> <code>[texto](https://…)</code> <code>- lista</code> · botón: <code>&gt;&gt; [Hablamos](https://edvolution.io/contacto/)</code>. El enlace de baja se añade solo.</p>
     </div>
     <div class="caja" style="margin-top:12px">
       <div class="barra" style="margin:0"><button class="btn p" data-acc="guardar">Guardar</button><input id="emailsPrueba" placeholder="emails de prueba" value="${esc(E.datos.ajustes.remitente)}" style="flex:1;min-width:160px"><button class="btn" data-acc="prueba">Enviar prueba</button></div>
@@ -222,8 +222,8 @@ async function detalle(id) {
     </div>
     ${!sec && ['enviada', 'enviando'].includes(c.estado) ? `<h2>Enviar a alguien que se quedó fuera</h2><div class="caja">
       ${d.pendientesLista ? `<p style="margin:0 0 8px"><b>${d.pendientesLista}</b> contacto${d.pendientesLista === 1 ? '' : 's'} de la lista ${esc(c.lista || 'todos')} aún no la ha${d.pendientesLista === 1 ? '' : 'n'} recibido (p. ej. añadidos después). <button class="btn peq" data-acc="enviarMas" data-id="${c.id}" data-lista="1">Enviársela</button></p>` : ''}
-      <p class="ayuda" style="margin:0 0 6px">O pega emails. Se envía el mismo correo; nadie lo recibe dos veces y se saltan las bajas y rebotes.</p>
-      <textarea id="masEmails" style="min-height:60px" placeholder="email1@centro.es, email2@colegio.org"></textarea>
+      <p class="ayuda" style="margin:0 0 6px">O pega personas, <b>una por línea con su nombre</b> para que se personalice (<code>Nombre Apellidos &lt;email&gt;</code> o filas copiadas de Excel: email, nombre, centro, cargo). Nadie lo recibe dos veces y se saltan las bajas y rebotes.</p>
+      <textarea id="masEmails" style="min-height:80px" placeholder="Una persona por línea, con su nombre para personalizar:\nLucía Martín <lucia@colegio.es>\npedro@centro.es, Pedro Gómez, Colegio Ejemplo, Director"></textarea>
       <input id="masCons" placeholder="Si alguno no está en Contactos: cómo dio el consentimiento (p. ej. asistente webinar 2/12)" style="margin-top:6px">
       <button class="btn ok" data-acc="enviarMas" data-id="${c.id}" style="margin-top:6px">Enviar ahora</button></div>` : ''}
     ${sec ? `<h2>Añadir contactos a la secuencia</h2><div class="caja"><p class="ayuda" style="margin:0 0 6px">Pega emails que ya estén en Contactos (p. ej. asistentes a un webinar). Empiezan por el email 1 en la próxima vuelta.</p>
@@ -349,6 +349,7 @@ document.addEventListener('click', async (ev) => {
           if (r.ya.length) partes.push(`${r.ya.length} ya lo tenía${r.ya.length === 1 ? '' : 'n'}`);
           if (r.inactivos.length) partes.push(`${r.inactivos.length} de baja o rebotado${r.inactivos.length === 1 ? '' : 's'}`);
           if (r.faltan.length) partes.push(`${r.faltan.length} sin enviar: no están en Contactos (indica el consentimiento): ${r.faltan.join(', ')}`);
+          if (r.sinNombre && r.sinNombre.length) partes.push(`${r.sinNombre.length} sin nombre (ponlo en Contactos para la próxima): ${r.sinNombre.join(', ')}`);
           if (r.errores) partes.push(`${r.errores} con error`);
           if (r.sinMargen) partes.push(`${r.sinMargen} sin enviar: límite diario alcanzado`);
           toast(partes.join(' · '), 12000);
