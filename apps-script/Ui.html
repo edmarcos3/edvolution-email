@@ -21,6 +21,11 @@
   .kpi { background:#fff; border:1px solid var(--borde); border-radius:12px; padding:12px 14px; }
   .kpi b { display:block; font:700 24px 'IBM Plex Mono', monospace; color:var(--azul); }
   .kpi span { font-size:12px; color:var(--suave); }
+  .kpi[data-filtro] { cursor:pointer; } .kpi[data-filtro]:hover { border-color:var(--acento, #325cf6); }
+  .kpi.on { outline:2px solid var(--acento, #325cf6); outline-offset:-2px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; align-items:center; }
+  .chip { border:1px solid var(--borde); background:#fff; border-radius:999px; padding:3px 11px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .chip.on { background:var(--azul); border-color:var(--azul); color:#fff; }
   .kpi.d { background:var(--azul); } .kpi.d b, .kpi.d span { color:#fff; }
   .btn { border:1px solid var(--borde); background:#fff; padding:7px 13px; border-radius:8px; font:inherit; cursor:pointer; white-space:nowrap; }
   .btn:hover { border-color:var(--acento); } .btn:disabled { opacity:.45; cursor:default; }
@@ -199,8 +204,9 @@ function preparar() {
 
 // ── Detalle ──────────────────────────────────────────────────────────
 async function detalle(id) {
+  if (E.detalleId !== id) E.filtroDet = '';
   tab(''); E.vista = 'detalle'; E.detalleId = id; cargando();
-  const d = await run('detalleCampana', id);
+  const d = E.detData = await run('detalleCampana', id);
   const c = d.campana, sec = c.tipo === 'secuencia';
   const env = d.envios.filter((e) => e.estado === 'enviado');
   const personas = (f) => new Set(env.filter(f).map((e) => e.email)).size;
@@ -214,11 +220,12 @@ async function detalle(id) {
       <button class="btn mal" data-acc="eliminar" data-id="${c.id}" data-estado="${esc(c.estado)}">Eliminar</button></div>
     <h1>${esc(c.nombre)}</h1><p class="sub">${TIPO[c.tipo]} · <span class="estado ${c.estado}">${esc(c.estado)}</span> · lista ${esc(c.lista || 'todos')}${c.programada ? ' · ' + (c.estado === 'programada' ? 'sale el ' : 'desde el ') + fmt(c.programada) : ''}</p>
     <div class="kpis">
-      <div class="kpi d"><b>${total}</b><span>personas contactadas</span></div>
-      <div class="kpi"><b>${pct(personas((e) => e.respuesta), total)}</b><span>respondieron (${personas((e) => e.respuesta)})</span></div>
-      <div class="kpi"><b>${pct(personas((e) => e.clics), total)}</b><span>hicieron clic (${personas((e) => e.clics)})</span></div>
-      <div class="kpi"><b>${pct(personas((e) => e.aperturas), total)}</b><span>abrieron (orientativo)</span></div>
-      <div class="kpi"><b>${personas((e) => e.rebote)} · ${personas((e) => e.baja)}</b><span>rebotes · bajas</span></div>
+      <div class="kpi d" data-filtro=""><b>${total}</b><span>personas contactadas</span></div>
+      <div class="kpi" data-filtro="respuesta"><b>${pct(personas((e) => e.respuesta), total)}</b><span>respondieron (${personas((e) => e.respuesta)})</span></div>
+      <div class="kpi" data-filtro="clic"><b>${pct(personas((e) => e.clics), total)}</b><span>hicieron clic (${personas((e) => e.clics)})</span></div>
+      <div class="kpi" data-filtro="abrio"><b>${pct(personas((e) => e.aperturas), total)}</b><span>abrieron (${personas((e) => e.aperturas)}, orientativo)</span></div>
+      <div class="kpi" data-filtro="rebote"><b>${personas((e) => e.rebote)}</b><span>rebotes</span></div>
+      <div class="kpi" data-filtro="baja"><b>${personas((e) => e.baja)}</b><span>bajas</span></div>
     </div>
     ${!sec && ['enviada', 'enviando'].includes(c.estado) ? `<h2>Enviar a alguien que se quedó fuera</h2><div class="caja">
       ${d.pendientesLista ? `<p style="margin:0 0 8px"><b>${d.pendientesLista}</b> contacto${d.pendientesLista === 1 ? '' : 's'} de la lista ${esc(c.lista || 'todos')} aún no la ha${d.pendientesLista === 1 ? '' : 'n'} recibido (p. ej. añadidos después). <button class="btn peq" data-acc="enviarMas" data-id="${c.id}" data-lista="1">Enviársela</button></p>` : ''}
@@ -230,9 +237,46 @@ async function detalle(id) {
       <textarea id="inscribir" style="min-height:70px" placeholder="email1@centro.es, email2@colegio.org"></textarea><button class="btn" data-acc="inscribir" data-id="${c.id}" style="margin-top:6px">Añadir</button></div>
       <h2>Contactos en la secuencia</h2><div class="caja">${d.inscripciones.length ? `<table><tr><th>Email</th><th>Próximo email</th><th>Cuándo</th><th>Estado</th></tr>${d.inscripciones.map((i) => `<tr><td>${esc(i.email)}</td><td>${i.estado === 'activa' ? 'nº ' + i.paso : '—'}</td><td class="ayuda">${i.estado === 'activa' ? fmt(i.proximo) : ''}</td><td><span class="estado ${i.estado}">${esc(i.estado)}</span></td></tr>`).join('')}</table>` : '<p class="ayuda">Nadie todavía.</p>'}</div>` : ''}
     <h2>Enlaces</h2><div class="caja">${d.enlaces.length ? `<table><tr><th>Enlace</th><th>Clics</th><th>Personas</th></tr>${d.enlaces.map((l) => `<tr><td style="word-break:break-all">${esc(l.url)}</td><td>${l.clics}</td><td>${l.personas}</td></tr>`).join('')}</table>` : '<p class="ayuda">Sin clics.</p>'}</div>
-    <h2>Envíos</h2><div class="caja">${d.envios.length ? `<table><tr><th>Email</th>${sec ? '<th>Nº</th>' : ''}<th>Fecha</th><th>Abrió</th><th>Clics</th><th>Respondió</th><th>Estado</th></tr>${d.envios.map((e) => `<tr><td>${esc(e.email)}</td>${sec ? `<td>${e.paso}</td>` : ''}<td class="ayuda">${fmt(e.fecha)}</td><td>${e.aperturas ? '✓' : ''}</td><td>${e.clics || ''}</td><td>${e.respuesta ? '✓' : ''}</td>
-      <td><span class="estado ${e.estado}">${e.rebote ? 'rebote' : e.baja ? 'baja' : esc(e.estado)}</span>${e.error ? `<div class="ayuda">${esc(e.error)}</div>` : ''}</td></tr>`).join('')}</table>` : '<p class="ayuda">Todavía no ha salido ningún email. El primer lote sale en la próxima vuelta (cada 10 min) o con Edvolution Email → Procesar envíos ahora.</p>'}</div>`;
+    <h2 id="tituloEnvios">Envíos</h2><div class="caja" id="envios"></div>`;
+  pintarEnvios();
 }
+
+// ── Filtro de la tabla de envíos (al pinchar en las cifras o en las etiquetas) ──
+const FILTROS = {
+  '': ['Todos', () => true],
+  respuesta: ['Respondieron', (e) => e.respuesta],
+  clic: ['Hicieron clic', (e) => e.clics > 0],
+  abrio: ['Abrieron', (e) => e.aperturas > 0],
+  noabrio: ['No abrieron', (e) => e.estado === 'enviado' && !e.aperturas && !e.clics && !e.respuesta && !e.rebote],
+  rebote: ['Rebotes', (e) => e.rebote],
+  baja: ['Bajas', (e) => e.baja],
+  error: ['Con error', (e) => e.estado === 'error'],
+};
+function pintarEnvios() {
+  const d = E.detData, caja = $('#envios'); if (!d || !caja) return;
+  const sec = d.campana.tipo === 'secuencia', f = FILTROS[E.filtroDet || ''] ? E.filtroDet || '' : '';
+  document.querySelectorAll('.kpi[data-filtro]').forEach((k) => k.classList.toggle('on', !!f && k.dataset.filtro === f));
+  if (!d.envios.length) { caja.innerHTML = '<p class="ayuda">Todavía no ha salido ningún email. El primer lote sale en la próxima vuelta (cada 10 min) o con Edvolution Email → Procesar envíos ahora.</p>'; return; }
+  const filas = d.envios.filter(FILTROS[f][1]);
+  const n = (k) => new Set(d.envios.filter(FILTROS[k][1]).map((e) => e.email)).size;
+  caja.innerHTML = `<div class="chips">${Object.keys(FILTROS).filter((k) => !k || n(k)).map((k) => `<button class="chip ${k === f ? 'on' : ''}" data-filtro="${k}">${FILTROS[k][0]}${k ? ' · ' + n(k) : ''}</button>`).join('')}
+      <span class="esp"></span>${filas.length ? `<button class="btn peq" data-acc="copiarEmails">Copiar ${f ? 'estos ' : ''}emails (${new Set(filas.map((e) => e.email)).size})</button>` : ''}</div>
+    ${filas.length ? `<table><tr><th>Email</th>${sec ? '<th>Nº</th>' : ''}<th>Fecha</th><th>Abrió</th><th>Clics</th><th>Respondió</th><th>Estado</th></tr>${filas.map((e) => `<tr><td>${esc(e.email)}</td>${sec ? `<td>${e.paso}</td>` : ''}<td class="ayuda">${fmt(e.fecha)}</td><td>${e.aperturas ? '✓' : ''}</td><td>${e.clics || ''}</td><td>${e.respuesta ? '✓' : ''}</td>
+      <td><span class="estado ${e.estado}">${e.rebote ? 'rebote' : e.baja ? 'baja' : esc(e.estado)}</span>${e.error ? `<div class="ayuda">${esc(e.error)}</div>` : ''}</td></tr>`).join('')}</table>` : `<p class="ayuda">Nadie en «${FILTROS[f][0]}».</p>`}`;
+}
+document.addEventListener('click', (ev) => {
+  const k = ev.target.closest('[data-filtro]');
+  if (k && E.vista === 'detalle') {
+    E.filtroDet = k.classList.contains('kpi') && E.filtroDet === k.dataset.filtro ? '' : k.dataset.filtro; // pinchar otra vez quita el filtro
+    pintarEnvios();
+    if (k.classList.contains('kpi')) $('#tituloEnvios').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (ev.target.closest('[data-acc="copiarEmails"]') && E.detData) {
+    const emails = [...new Set(E.detData.envios.filter(FILTROS[E.filtroDet || ''][1]).map((e) => e.email))].join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(emails) : Promise.reject()).then(() => toast('Emails copiados'), () => prompt('Copia los emails:', emails));
+  }
+});
 
 // ── Contactos ────────────────────────────────────────────────────────
 async function contactos() {
